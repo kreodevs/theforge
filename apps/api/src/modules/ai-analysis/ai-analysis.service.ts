@@ -1,4 +1,10 @@
-import { forwardRef, Inject, Injectable, Logger, Optional } from "@nestjs/common";
+import { BadRequestException, forwardRef, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import {
+  buildMddV2ValidationResponse,
+  collectDeterministicMddV2Findings,
+  runAiMddV2Validation,
+} from "./utils/mdd-v2-validate.util.js";
+import type { MddValidationResponse } from "@theforge/shared-types";
 import { fallbackClarifierQuestions } from "./utils/mdd-clarifier-questions.util.js";
 import { hashMddDraft } from "./estimation/mdd-draft-hash.util.js";
 import { randomUUID } from "node:crypto";
@@ -3923,6 +3929,63 @@ export class AiAnalysisService {
       );
       return jobResult;
     }
+  }
+
+  /**
+   * Valida el `SystemSpecGraph` V2 de la etapa activa antes de generar los entregables derivados.
+   * - `useLlm = false`: chequeo determinista instantáneo (0 ms, 0 tokens).
+   * - `useLlm = true`: suma 1 llamada LLM estructurada comparando el grafo contra BRD y Paso 0.
+   */
+  async validateMddV2(
+    projectId: string,
+    stageId?: string,
+    useLlm = false,
+  ): Promise<MddValidationResponse> {
+    const pid = projectId.trim();
+    const p = await this.prisma.project.findUnique({
+      where: { id: pid },
+      include: { stages: { orderBy: { ordinal: "asc" } } },
+    });
+    if (!p) throw new NotFoundException("Proyecto no encontrado");
+    if ((p as { specEngineVersion?: string }).specEngineVersion !== "V2") {
+      throw new BadRequestException("La validación interactiva de SystemSpecGraph aplica solo a proyectos V2.");
+    }
+    const route = await this.agentSupervisor.resolveRouteFromProject(p, stageId);
+    const targetStageId = route.stageId?.trim();
+    const stage = targetStageId
+      ? await this.prisma.stage.findUnique({
+          where: { id: targetStageId },
+          select: { id: true, brdContent: true, systemSpecGraph: true },
+        })
+      : null;
+    const parsedSpec = systemSpecGraphSchema.safeParse(stage?.systemSpecGraph);
+    if (!parsedSpec.success) {
+      throw new BadRequestException(
+        "Esta etapa aún no tiene un SystemSpecGraph V2 válido guardado. Genera o regenera el MDD primero.",
+      );
+    }
+
+    const cx = (p.complexity === "LOW" || p.complexity === "MEDIUM" || p.complexity === "HIGH"
+      ? p.complexity
+      : "HIGH") as "LOW" | "MEDIUM" | "HIGH";
+    const deterministic = collectDeterministicMddV2Findings(parsedSpec.data, cx);
+
+    if (!useLlm) {
+      return buildMddV2ValidationResponse({ deterministic });
+    }
+
+    const userId = await this.resolveUserId(pid);
+    const runtime = await resolveMddRuntimeWithPreflight(this.aiFactory, userId);
+    const auditorRuntime = await this.aiFactory.resolveAuditorRuntime(userId);
+    const { auditorLlm } = createMddV2NodeLlms(runtime, auditorRuntime);
+    const ai = await runAiMddV2Validation({
+      llm: auditorLlm,
+      spec: parsedSpec.data,
+      brdContent: stage?.brdContent,
+      dbgaContent: p.dbgaContent,
+    });
+
+    return buildMddV2ValidationResponse({ deterministic, ai });
   }
 
   /** Persiste trail/breakdown/gaps del pipeline MDD para rehidratar el modal tras recargar. */

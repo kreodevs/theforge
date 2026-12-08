@@ -4,6 +4,21 @@ Todas las notas relevantes de este repositorio se documentan aquí. El formato s
 
 ## [Unreleased]
 
+## [v2.5.0] — 2026-12-08
+
+### Added — Validador interactivo HITL de MDD V2 («Validar MDD») con checkboxes antes de generar entregables
+
+- **Contratos compartidos (`packages/shared-types`):**
+  - Nuevos esquemas Zod/TS en `system-spec/validate-mdd.schema.ts` (`MddValidationFinding`, `MddValidationResponse`, categorías `missing`, `out_of_scope`, `security_data`, `improvement`) y `buildMddValidationApplyPrompt` para empaquetar las mejoras seleccionadas (+ notas opcionales) en una instrucción estructurada para el refinamiento V2.
+- **Backend en 2 capas (`apps/api`):**
+  - Nuevo `POST /ai-analysis/mdd/validate-v2` (`AiAnalysisService.validateMddV2` + `mdd-v2-validate.util.ts`):
+    - **Capa 1 (0 ms, 0 tokens):** validación determinista con `validateSystemSpecGraph`, `collectImplementationReadinessGaps` y `evaluateSystemSpecSemaphore`.
+    - **Capa 2 (bajo demanda, 1 llamada LLM):** audita el `SystemSpecGraph` frente al BRD y Paso 0 detectando faltantes, posible fuera de alcance, riesgos de datos/seguridad (`@@unique`, roles de BD, RBAC) y mejoras accionables.
+- **UI en `MDD (compilado)` (`apps/web`):**
+  - Botón **«Validar MDD»** junto a **«Ediciones»** en `WorkshopMddPanel.tsx` (proyectos V2).
+  - Nuevo diálogo `MddV2ValidateDialog.tsx` con chequeo instantáneo, análisis IA bajo demanda, selección por checkboxes (*Solo altas / Todas / Ninguna*), campo de notas adicionales y botón **«Aplicar mejoras seleccionadas»** conectado al refinamiento V2 sobre `existingSystemSpecGraph`.
+- **Pruebas:** nueva suite `mdd-v2-validate.util.spec.ts`.
+
 ## [v2.4.2] — 2026-12-07
 
 ### Fixed — Gate MDD V2 en «Cambios pendientes» y propagación de instrucciones de chat al grafo V2

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { AlertTriangle, Layers, ListChecks, Loader2, RefreshCw, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { AlertTriangle, Layers, ListChecks, Loader2, RefreshCw, ShieldCheck, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import {
   LEGACY_CHANGE_GATE_MESSAGE,
   LEGACY_INTEGRATION_HANDOFF_GATE_MESSAGE,
 } from "@theforge/shared-types";
 import MddViewer from "@/components/MddViewer";
 import { DistributionManagerDialog } from "@/components/DistributionManagerDialog";
+import { MddV2ValidateDialog } from "@/components/MddV2ValidateDialog";
 import { DocumentClarificationSection } from "@/components/DocumentClarificationSection";
 import { MddManualAudit } from "@/components/MddManualAudit";
 import { isMddStreamingLoading } from "@/store/workshop/helpers/mdd-chat-event";
@@ -75,6 +76,7 @@ export function WorkshopMddPanel({
   // Mientras el stream del chat MDD escribe el editor, el textarea es de solo lectura: una edición del
   // usuario aquí se perdería con los `draft` y con un descarte del servidor.
   const mddStreaming = isMddStreamingLoading({ loading, loadingReason });
+  const [validateDialogOpen, setValidateDialogOpen] = useState(false);
   return (
     <>
       {mddJustGeneratedFromBenchmark && (
@@ -256,6 +258,18 @@ export function WorkshopMddPanel({
                                 Ediciones
                               </WorkshopPanelButton>
                             )}
+                            {effectiveMddTrimmed.length > 0 && isV2Compiled && projectId?.trim() && (
+                              <WorkshopPanelButton
+                                tone="secondary"
+                                onClick={() => setValidateDialogOpen(true)}
+                                disabled={loading || mddReviewing || mddReapplyingFormat || cascadeRunning}
+                                className="w-full justify-center lg:w-auto"
+                                title="Valida el SystemSpecGraph V2 (chequeo determinista + análisis IA opcional de faltantes, alcance y mejoras) con checkboxes para aplicar cambios antes de generar todos los documentos"
+                              >
+                                <WorkshopButtonIcon icon={ShieldCheck} tone="secondary" />
+                                Validar MDD
+                              </WorkshopPanelButton>
+                            )}
                             {effectiveMddTrimmed.length > 0 && (
                               <WorkshopPanelButton
                                 tone="secondary"
@@ -392,12 +406,20 @@ export function WorkshopMddPanel({
                       </>
       )}
       {isV2Compiled && projectId?.trim() ? (
-        <DistributionManagerDialog
-          open={distDialogOpen}
-          onOpenChange={setDistDialogOpen}
-          projectId={projectId}
-          onSaved={() => void onMddAuditUpdated()}
-        />
+        <>
+          <DistributionManagerDialog
+            open={distDialogOpen}
+            onOpenChange={setDistDialogOpen}
+            projectId={projectId}
+            onSaved={() => void onMddAuditUpdated()}
+          />
+          <MddV2ValidateDialog
+            open={validateDialogOpen}
+            onOpenChange={setValidateDialogOpen}
+            projectId={projectId}
+            stageId={activeStageId}
+          />
+        </>
       ) : null}
     </>
   );

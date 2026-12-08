@@ -379,6 +379,28 @@ export class AiAnalysisController {
     return { mddContent: updated };
   }
 
+  /**
+   * Validación interactiva (HITL) del SystemSpecGraph V2:
+   * - `useLlm: false` (default): validación determinista instantánea (0 ms, 0 tokens).
+   * - `useLlm: true`: añade análisis IA (faltantes, fuera de alcance, seguridad/datos y mejoras).
+   */
+  @ProjectScoped(SPEND_BODY)
+  @Post("mdd/validate-v2")
+  async validateMddV2(
+    @Body() body: { projectId?: string; stageId?: string; useLlm?: boolean },
+  ) {
+    const projectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
+    if (!projectId) throw new BadRequestException("projectId is required");
+    const stageId = typeof body?.stageId === "string" ? body.stageId.trim() || undefined : undefined;
+    const useLlm = body?.useLlm === true;
+    if (!useLlm) {
+      return this.aiAnalysis.validateMddV2(projectId, stageId, false);
+    }
+    return this.withUsageContext(projectId, stageId, "mddContent", "regenerate", () =>
+      this.aiAnalysis.validateMddV2(projectId, stageId, true),
+    );
+  }
+
   /** Auditoría manual del MDD visible en el Workshop. */
   @ProjectScoped(SPEND_BODY)
   @Post("mdd/audit")

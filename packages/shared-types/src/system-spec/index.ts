@@ -16,3 +16,4 @@ export * from "./implementation-readiness.js";
 export * from "./spec-delta.js";
 export * from "./adr-events.js";
 export * from "./error-catalog.js";
+export * from "./validate-mdd.schema.js";
